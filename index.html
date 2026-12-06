@@ -85,7 +85,7 @@ header .chip.on b{color:var(--green)}
 .r1{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .time{font-weight:700;color:var(--green);font-size:15px;margin-right:2px}
 .tag{font-size:11px;border-radius:8px;padding:1px 8px;background:var(--gray2);color:#555}
-.t-景點{background:var(--green2);color:var(--green)}.t-用餐{background:var(--red2);color:var(--red)}.t-購物{background:var(--gold2);color:var(--gold)}.t-交通{background:var(--blue2);color:var(--blue)}
+.t-景點{background:var(--green2);color:var(--green)}.t-用餐{background:var(--red2);color:var(--red)}.t-購物{background:var(--gold2);color:var(--gold)}.t-交通{background:var(--blue2);color:var(--blue)}.t-備案,.t-選擇性{background:var(--gray2);color:var(--muted);border:1px dashed var(--muted)}
 .pend{font-size:11px;border-radius:8px;padding:1px 8px;background:#fff4cc;color:#8a6500;border:1px dashed #d9b84a}
 .ttl{font-size:16px;font-weight:700;margin:4px 0 2px}
 .ln{font-size:14px;color:#4a453f;margin-top:3px;word-break:break-word}
@@ -160,12 +160,12 @@ var S = {items: [], checks: [], notes: [], comments: []};
 var TAB = 'plan', DAY = 1, BUSY = false, OPEN = {}, MODAL = null, LOADED = false;
 var DAYS = [
   {d: 1, date: '12/23', wd: '三', t: '抵達・弘大'},
-  {d: 2, date: '12/24', wd: '四', t: '景福宮・蔘雞湯・光化門'},
+  {d: 2, date: '12/24', wd: '四', t: '景福宮・蔘雞湯・平安夜光化門'},
   {d: 3, date: '12/25', wd: '五', t: '北村・齋洞・首爾站'},
   {d: 4, date: '12/26', wd: '六', t: '明洞・免稅店・百貨'},
   {d: 5, date: '12/27', wd: '日', t: '廣藏市場・聖水洞・回程'}
 ];
-var TAGS = ['景點', '用餐', '購物', '交通', '選擇性'];
+var TAGS = ['景點', '用餐', '購物', '交通', '選擇性', '備案'];
 var STAT = ['已確認', '待確認'];
 var MEM = {};
 
@@ -382,6 +382,7 @@ function planHtml() {
       (x.tag ? '<span class="tag t-' + esc(x.tag) + '">' + esc(x.tag) + '</span>' : '') +
       (x.status === '待確認' ? '<span class="pend">待確認</span>' : '') + '</div>' +
       '<div class="ttl">' + esc(x.title) + '</div>' +
+      (x.hours ? '<div class="ln">🕒 營業：' + esc(x.hours) + '</div>' : '') +
       (st ? '<div class="ln">⏱ ' + st + '</div>' : '') +
       (x.station ? '<div class="stn">🚇 下車：' + esc(x.station) + '</div>' : '') +
       (x.place ? '<div class="ln">📍 ' + esc(x.place) + (p ? (x.geo ? '<span style="color:var(--muted);font-size:12px">（約略位置）</span>' : '') : '<span style="color:var(--muted);font-size:12px">（尚未標在地圖上）</span>') + '</div>' : '') +
@@ -482,6 +483,7 @@ function itemForm(x) {
     fld('地點（Naver Map 搜尋用，韓文最準）', '<input id="f-place" value="' + esc(x.place) + '">') +
     fld('韓文地址（有填會自動標在地圖上，最準）', '<input id="f-addr" value="' + esc(x.addr || '') + '" placeholder="例如 서울 마포구 양화로 118">') +
     fld('下車站／出口', '<input id="f-station" value="' + esc(x.station || '') + '" placeholder="例如 安國站 2 號出口">') +
+    fld('營業時間', '<input id="f-hours" value="' + esc(x.hours || '') + '" placeholder="例如 10:00–22:00，週一公休">') +
     fld('預計停留（分鐘）', '<input id="f-stay" inputmode="numeric" value="' + esc(x.stay || '') + '" placeholder="例如 90，交通類可不填">') +
     fld('交通方式', '<input id="f-transport" value="' + esc(x.transport) + '">') +
     fld('備註', '<textarea id="f-note">' + esc(x.note) + '</textarea>') +
@@ -489,7 +491,7 @@ function itemForm(x) {
   form(isNew ? '新增行程' : '修改行程', body, function () {
     var t = fv('f-title');
     if (!t) { toast('請填行程名稱'); return; }
-    var d = {day: fv('f-day'), time: fv('f-time'), title: t, place: fv('f-place'), station: fv('f-station'), addr: fv('f-addr'), stay: fv('f-stay').replace(/[^0-9]/g, ''), transport: fv('f-transport'), note: fv('f-note'), tag: fv('f-tag'), status: fv('f-status')};
+    var d = {day: fv('f-day'), time: fv('f-time'), title: t, place: fv('f-place'), station: fv('f-station'), addr: fv('f-addr'), stay: fv('f-stay').replace(/[^0-9]/g, ''), hours: fv('f-hours'), transport: fv('f-transport'), note: fv('f-note'), tag: fv('f-tag'), status: fv('f-status')};
     if (isNew || String(d.day) !== String(x.day)) d.order = String(maxOrder(S.items.filter(function (i) { return String(i.day) === String(d.day); })) + 1);
     if (!isNew) d.id = x.id;
     if (!isNew && (d.addr !== (x.addr || '') || d.place !== (x.place || ''))) { d.lat = ''; d.lng = ''; d.geo = ''; delete GEO_TRIED[x.id]; }
