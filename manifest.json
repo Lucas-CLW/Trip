@@ -1,0 +1,20 @@
+{
+ "name": "首爾聖誕自由行",
+ "short_name": "首爾行程",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#f7f3ec",
+ "theme_color": "#1f4d3a",
+ "icons": [
+  {
+   "src": "apple-touch-icon.png",
+   "sizes": "180x180",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}

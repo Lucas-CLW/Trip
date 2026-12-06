@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>首爾行程</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="首爾行程">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1f4d3a">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<script>
+// 把原本的 google.script.run 換成呼叫 Apps Script 資料接口
+var API_URL = 'https://script.google.com/macros/s/AKfycbw3KwbLXKCFpFbZMo5i1Q7NIsTbj269wJBe8ka7IDeMEuZFmyg_i4Ofu79fPPVCSUAx/exec';
+if (!(window.google && google.script)) {
+  window.google = { script: { get run() {
+    var ok = function () {}, fail = function () {};
+    var call = function (fn, arg) {
+      fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, arg: arg }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j.ok) ok(j.data); else fail(new Error(j.error)); })
+        .catch(function (e) { fail(e); });
+    };
+    var r = {
+      withSuccessHandler: function (f) { ok = f; return r; },
+      withFailureHandler: function (f) { fail = f; return r; },
+      getState: function () { call('getState'); },
+      apply: function (op) { call('apply', op); }
+    };
+    return r;
+  } } };
+}
+</script>
+<base target="_top">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{--bg:#f7f3ec;--card:#fff;--ink:#22201c;--muted:#7a7268;--line:#e6dfd3;--green:#1f4d3a;--green2:#e3eee7;--red:#b3362b;--red2:#f8e4e1;--gold:#a77b1d;--gold2:#f6ecd5;--blue:#2c5d8a;--blue2:#e2ecf6;--gray2:#ecebe8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--green);color:#fff;padding:12px 16px 10px}
+header h1{margin:0;font-size:18px;letter-spacing:.5px}
+header .sub{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.9;margin-top:2px;gap:8px}
+header button{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:14px;padding:3px 10px;font-size:12px}
+main{padding:0 12px 96px;max-width:720px;margin:0 auto}
+#planTop{max-width:720px;margin:0 auto;padding:12px 12px 0}
+#mapwrap{height:240px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#e8e4dc;margin-bottom:6px;position:relative;z-index:1}
+#map{height:100%}
+.maphint{font-size:12px;color:var(--muted);margin:0 4px 10px}
+.num{display:inline-flex;min-width:22px;height:22px;border-radius:11px;background:var(--red);color:#fff;font-size:12px;font-weight:700;align-items:center;justify-content:center;padding:0 6px}
+.num.off{background:#b9b2a7}
+.stn{display:flex;align-items:center;gap:6px;background:var(--blue2);color:var(--blue);border-radius:10px;padding:6px 10px;font-size:14px;font-weight:700;margin-top:6px}
+.pin{width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--red);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.pin b{display:block;transform:rotate(45deg);text-align:center;color:#fff;font:700 12px/24px -apple-system,sans-serif}
+.card.hl{outline:2px solid var(--red)}
+.seg{background:#fff;border-radius:9px;padding:0 5px;font:700 11px/18px -apple-system,sans-serif;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);display:inline-block}
+.seg.walk{color:#2e8b57}.seg.sub{color:#2c5d8a}.seg.taxi{color:#d9822b}
+.acts{flex-wrap:wrap}
+.acts a.nav.alt{background:#fff;color:var(--blue)}
+.acts a.nav{border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:10px;padding:6px 10px;font-size:13px;text-decoration:none}
+.leaflet-popup-content{font-size:14px;margin:10px 12px}
+.leaflet-popup-content b{font-size:15px}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:6;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;border:0;background:none;padding:8px 0 10px;font-size:12px;color:var(--muted)}
+nav.tabs button b{display:block;font-size:20px;line-height:1.2;font-weight:400}
+nav.tabs button.on{color:var(--green);font-weight:700}
+.days{display:flex;gap:6px;overflow-x:auto;padding:8px 0 0;scrollbar-width:none}
+header .chip{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#cfe0d6}
+header .chip b{color:#fff}
+header .chip.on{background:#fff;border-color:#fff;color:var(--green)}
+header .chip.on b{color:var(--green)}
+.days::-webkit-scrollbar{display:none}
+.chip{flex:1 0 64px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:6px 4px;text-align:center;font-size:12px;color:var(--muted)}
+.chip b{display:block;font-size:15px;color:var(--ink)}
+.chip.on{background:var(--green);border-color:var(--green);color:#dfe9e3}
+.chip.on b{color:#fff}
+.dayhead{margin:4px 2px 10px}
+.dayhead h2{margin:0;font-size:20px}
+.dayhead div{font-size:13px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.r1{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.time{font-weight:700;color:var(--green);font-size:15px;margin-right:2px}
+.tag{font-size:11px;border-radius:8px;padding:1px 8px;background:var(--gray2);color:#555}
+.t-景點{background:var(--green2);color:var(--green)}.t-用餐{background:var(--red2);color:var(--red)}.t-購物{background:var(--gold2);color:var(--gold)}.t-交通{background:var(--blue2);color:var(--blue)}
+.pend{font-size:11px;border-radius:8px;padding:1px 8px;background:#fff4cc;color:#8a6500;border:1px dashed #d9b84a}
+.ttl{font-size:16px;font-weight:700;margin:4px 0 2px}
+.ln{font-size:14px;color:#4a453f;margin-top:3px;word-break:break-word}
+.ln a{color:var(--blue);text-decoration:none}
+.ln a.web{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:0 6px;margin-left:4px}
+.meta{font-size:11px;color:var(--muted);margin-top:6px}
+.acts{display:flex;gap:6px;margin-top:8px}
+.acts button,.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px 10px;font-size:13px;color:var(--ink)}
+.acts .grow{margin-left:auto}
+.btn.pri{background:var(--green);color:#fff;border-color:var(--green)}
+.btn.wide{width:100%;padding:11px;font-size:15px}
+.btn.del{color:var(--red);border-color:#e9c3be}
+.btn.del.arm{background:var(--red);color:#fff}
+.cmts{border-top:1px dashed var(--line);margin-top:10px;padding-top:8px}
+.cm{font-size:14px;margin:6px 0}
+.cm b{font-size:13px;color:var(--green)}
+.cm small{color:var(--muted);font-size:11px;margin-left:4px}
+.cin{display:flex;gap:6px;margin-top:6px}
+.cin input{flex:1}
+input,textarea,select{font:inherit;font-size:16px;width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:#fff;color:var(--ink)}
+textarea{min-height:84px;resize:vertical}
+.sec{font-size:13px;font-weight:700;color:var(--muted);margin:16px 4px 6px;letter-spacing:.5px}
+.chk{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.chk:last-child{border-bottom:0}
+.chk input{width:22px;height:22px;flex:0 0 22px;margin-top:1px;accent-color:var(--green)}
+.chk .tx{flex:1;font-size:15px}
+.chk.done .tx{color:var(--muted);text-decoration:line-through}
+.chk small{display:block;color:var(--muted);font-size:11px;text-decoration:none}
+.chk .ed{border:0;background:none;color:var(--muted);font-size:15px;padding:0 2px}
+.list{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.bar{height:8px;background:var(--gray2);border-radius:6px;overflow:hidden;margin:6px 2px 4px}
+.bar i{display:block;height:100%;background:var(--green)}
+.prog{font-size:13px;color:var(--muted);margin:0 2px}
+.note h3{margin:0 0 4px;font-size:16px}
+.note p{margin:0;font-size:14px;color:#4a453f;white-space:pre-wrap}
+.note.k-待確認{border-style:dashed;border-color:#d9b84a;background:#fffbea}
+.mask{position:fixed;inset:0;background:rgba(20,18,15,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sheet h3{margin:0 0 10px}
+.fld{margin-bottom:10px}
+.fld label{display:block;font-size:13px;color:var(--muted);margin-bottom:3px}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#2b2925;color:#fff;font-size:14px;padding:8px 14px;border-radius:18px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%}
+.toast.on{opacity:.95}
+.busy{position:fixed;top:0;left:0;right:0;height:3px;z-index:40;background:linear-gradient(90deg,var(--red),var(--gold),var(--green));background-size:200% 100%;animation:mv 1s linear infinite;display:none}
+.busy.on{display:block}
+@keyframes mv{to{background-position:-200% 0}}
+.empty{color:var(--muted);text-align:center;padding:24px 8px;font-size:14px}
+.help{font-size:13px;color:var(--muted);background:#fff;border:1px dashed var(--line);border-radius:12px;padding:10px 12px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="busy" id="busy"></div>
+<header>
+  <h1>🎄 首爾聖誕自由行 12/23–12/27</h1>
+  <div class="sub"><span id="sync">載入中…</span><button data-act="name" id="me">設定名字</button></div>
+  <div class="days" id="chips"></div>
+</header>
+<div id="planTop"><div id="mapwrap"><div id="map"></div></div><div class="maphint">紅色號碼＝當天順序。<b style="color:#2e8b57">綠點線＝步行</b>、<b style="color:#2c5d8a">藍線＝地鐵</b>、<b style="color:#d9822b">橘線＝計程車</b>（直線示意，實際路線請按「🧭 這段路線」用 Naver Map 查）。</div></div>
+<main id="main"><div class="empty">載入中…</div></main>
+<nav class="tabs" id="tabs">
+  <button data-act="tab" data-v="plan" class="on"><b>🗓️</b>行程</button>
+  <button data-act="tab" data-v="check"><b>✅</b>清單</button>
+  <button data-act="tab" data-v="note"><b>📌</b>提醒</button>
+  <button data-act="tab" data-v="talk"><b>💬</b>討論</button>
+</nav>
+<div class="toast" id="toast"></div>
+<div id="modal"></div>
+<script>
+var S = {items: [], checks: [], notes: [], comments: []};
+var TAB = 'plan', DAY = 1, BUSY = false, OPEN = {}, MODAL = null, LOADED = false;
+var DAYS = [
+  {d: 1, date: '12/23', wd: '三', t: '抵達・弘大'},
+  {d: 2, date: '12/24', wd: '四', t: '景福宮・蔘雞湯・光化門'},
+  {d: 3, date: '12/25', wd: '五', t: '北村・齋洞・首爾站'},
+  {d: 4, date: '12/26', wd: '六', t: '明洞・免稅店・百貨'},
+  {d: 5, date: '12/27', wd: '日', t: '廣藏市場・首爾林・回程'}
+];
+var TAGS = ['景點', '用餐', '購物', '交通', '選擇性'];
+var STAT = ['已確認', '待確認'];
+var MEM = {};
+
+function store(k, v) {
+  try { if (v === undefined) return localStorage.getItem(k) || MEM[k] || ''; localStorage.setItem(k, v); } catch (e) { if (v === undefined) return MEM[k] || ''; }
+  MEM[k] = v;
+}
+function me() { return store('tripUser'); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+  });
+}
+function $(id) { return document.getElementById(id); }
+function num(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
+function byOrder(a, b) { return num(a.order) - num(b.order); }
+function toast(m) { var t = $('toast'); t.textContent = m; t.className = 'toast on'; clearTimeout(toast.h); toast.h = setTimeout(function () { t.className = 'toast'; }, 2200); }
+function busy(on) { BUSY = on; $('busy').className = on ? 'busy on' : 'busy'; }
+
+function load(quiet) {
+  if (!quiet) busy(true);
+  google.script.run.withSuccessHandler(function (st) { busy(false); got(st); })
+    .withFailureHandler(function (e) { busy(false); $('sync').textContent = '⚠️ 無法同步，稍後重試'; if (!quiet) toast('載入失敗：' + (e && e.message || e)); })
+    .getState();
+}
+function got(st) {
+  if (!st) return;
+  S = st; LOADED = true;
+  $('sync').textContent = '已同步 ' + st.at + '・每 20 秒自動更新';
+  render();
+  geoQueue();
+}
+var GEO_TRIED = {}, GEO_BUSY = false;
+function geoQueue() {
+  if (GEO_BUSY) return;
+  var x = S.items.filter(function (i) { return i.addr && !ll(i) && !GEO_TRIED[i.id]; })[0];
+  if (!x) return;
+  GEO_BUSY = true; GEO_TRIED[x.id] = 1;
+  var qs = [x.addr, x.addr.replace(/\s*\d+(-\d+)?\s*$/, '')];
+  (function tryQ(k) {
+    if (k >= qs.length) { GEO_BUSY = false; setTimeout(geoQueue, 1100); return; }
+    fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=kr&q=' + encodeURIComponent(qs[k]))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j[0]) {
+          GEO_BUSY = false;
+          google.script.run.withSuccessHandler(function (st) { got(st); }).apply({kind: 'items', action: 'upsert', user: '系統定位', data: {id: x.id, lat: String(Number(j[0].lat).toFixed(5)), lng: String(Number(j[0].lon).toFixed(5)), geo: k === 0 ? '地址' : '路段'}});
+        } else setTimeout(function () { tryQ(k + 1); }, 1100);
+      })
+      .catch(function () { GEO_BUSY = false; });
+  })(0);
+}
+function send(op, msg, after) {
+  if (!me()) { askName(function () { send(op, msg, after); }); return; }
+  op.user = me();
+  busy(true);
+  google.script.run.withSuccessHandler(function (st) { busy(false); got(st); if (msg) toast(msg); if (after) after(); })
+    .withFailureHandler(function (e) { busy(false); toast('儲存失敗：' + (e && e.message || e)); })
+    .apply(op);
+}
+
+/* ---------- render ---------- */
+function render() {
+  $('me').textContent = me() ? '👤 ' + me() : '設定名字';
+  var tb = $('tabs').querySelectorAll('button');
+  for (var i = 0; i < tb.length; i++) tb[i].className = tb[i].getAttribute('data-v') === TAB ? 'on' : '';
+  $('planTop').style.display = TAB === 'plan' ? '' : 'none';
+  $('chips').style.display = TAB === 'plan' ? '' : 'none';
+  if (!LOADED) return;
+  var h = TAB === 'plan' ? planHtml() : TAB === 'check' ? checkHtml() : TAB === 'note' ? noteHtml() : talkHtml();
+  $('main').innerHTML = h;
+  if (TAB === 'plan') { chipsHtml(); updateMap(dayList()); }
+}
+
+/* ---------- map ---------- */
+var MAP = null, LAYER = null, MKS = {}, MAPSIG = '';
+function dayList() { return S.items.filter(function (x) { return String(x.day) === String(DAY); }).sort(byOrder); }
+function ll(x) { var a = parseFloat(x.lat), b = parseFloat(x.lng); return isNaN(a) || isNaN(b) ? null : [a, b]; }
+var HOTEL = {lat: '37.5578', lng: '126.9247', place: '홀리데이 인 익스프레스 서울 홍대', title: '飯店'};
+function navUrl(x) {
+  var p = ll(x), name = encodeURIComponent(x.place || x.title);
+  return p ? 'nmap://route/public?dlat=' + p[0] + '&dlng=' + p[1] + '&dname=' + name + '&appname=seoultrip'
+           : 'nmap://search?query=' + name + '&appname=seoultrip';
+}
+function modeOf(x) {
+  var t = String(x.transport || '');
+  var first = t.split(/[；;]/)[0];
+  if (/計程車/.test(first)) return 'taxi';
+  if (/號線|機場快線|地鐵/.test(first)) return 'sub';
+  return 'walk';
+}
+function lineOf(x) {
+  var t = String(x.transport || ''), m = t.match(/\d\s*號線/g) || [], out = [];
+  m.forEach(function (v) { v = v.replace(/\s/g, '').replace('號線', ''); if (out.indexOf(v) < 0) out.push(v); });
+  if (/機場快線/.test(t)) out.push('機場快線');
+  return out.join('→');
+}
+function prevPt(list, i) {
+  for (var k = i - 1; k >= 0; k--) if (ll(list[k])) return list[k];
+  return /飯店/.test(String(list[i].transport || '')) && !/飯店大廳/.test(String(list[i].transport || '')) ? HOTEL : null;
+}
+function segUrl(list, i) {
+  var x = list[i], a = prevPt(list, i), b = ll(x);
+  if (!a || !b) return '';
+  var pa = ll(a), md = modeOf(x), kind = md === 'walk' ? 'walk' : md === 'taxi' ? 'car' : 'public';
+  return 'nmap://route/' + kind + '?slat=' + pa[0] + '&slng=' + pa[1] + '&sname=' + encodeURIComponent(a.place || a.title) +
+    '&dlat=' + b[0] + '&dlng=' + b[1] + '&dname=' + encodeURIComponent(x.place || x.title) + '&appname=seoultrip';
+}
+function modeIcon(x) { var m = modeOf(x); return m === 'taxi' ? '🚕' : m === 'sub' ? '🚇' : '🚶'; }
+function initMap() {
+  if (MAP || !window.L) return;
+  MAP = L.map('map', {zoomControl: false});
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(MAP);
+  L.control.zoom({position: 'bottomright'}).addTo(MAP);
+  LAYER = L.layerGroup().addTo(MAP);
+  MAP.setView([37.5665, 126.978], 12);
+}
+function updateMap(list) {
+  if (!window.L) { $('mapwrap').innerHTML = '<div class="empty">地圖載入失敗，請檢查網路後重新整理。</div>'; return; }
+  initMap();
+  setTimeout(function () { MAP.invalidateSize(); }, 0);
+  var sig = DAY + JSON.stringify(list.map(function (x) { return [x.id, x.lat, x.lng, x.order, x.title, x.station]; }));
+  if (sig === MAPSIG) return;
+  MAPSIG = sig; LAYER.clearLayers(); MKS = {};
+  var path = [];
+  list.forEach(function (x, i) {
+    var p = ll(x);
+    if (!p) return;
+    path.push(p);
+    var a = prevPt(list, i), pa = a && ll(a);
+    if (pa && (pa[0] !== p[0] || pa[1] !== p[1])) {
+      var md = modeOf(x), col = md === 'walk' ? '#2e8b57' : md === 'taxi' ? '#d9822b' : '#2c5d8a';
+      L.polyline([pa, p], md === 'walk' ? {color: col, weight: 4, opacity: .85, dashArray: '2 8', lineCap: 'round'} : {color: col, weight: 4, opacity: .75, dashArray: md === 'taxi' ? '10 6' : null}).addTo(LAYER);
+      var f = md === 'walk' ? .5 : .8, mid = [pa[0] + (p[0] - pa[0]) * f, pa[1] + (p[1] - pa[1]) * f], ln = lineOf(x);
+      var lab = md === 'walk' ? '🚶' : md === 'taxi' ? '🚕' : '🚇' + (ln ? ' ' + ln : '');
+      L.marker(mid, {interactive: false, icon: L.divIcon({className: '', html: '<span class="seg ' + md + '">' + esc(lab) + '</span>', iconSize: null})}).addTo(LAYER);
+    }
+    var m = L.marker(p, {icon: L.divIcon({className: '', html: '<div class="pin"><b>' + (i + 1) + '</b></div>', iconSize: [28, 28], iconAnchor: [14, 28], popupAnchor: [0, -26]})});
+    m.bindPopup('<b>' + (i + 1) + '. ' + esc(x.title) + '</b>' + (x.time ? '<br>' + esc(x.time) : '') + (x.station ? '<br>🚇 ' + esc(x.station) : '') + (x.geo ? '<br><small>（地址換算的約略位置）</small>' : '') +
+      '<br><a target="_top" href="' + esc(navUrl(x)) + '">📍 用 Naver Map 前往</a>');
+    m.addTo(LAYER); MKS[x.id] = m;
+  });
+  if (path.length === 1) MAP.setView(path[0], 15);
+  else if (path.length) MAP.fitBounds(L.latLngBounds(path), {padding: [28, 28], maxZoom: 16});
+}
+function focusMap(id) {
+  var x = find(S.items, id), p = x && ll(x);
+  if (!p || !MAP) return;
+  window.scrollTo({top: 0, behavior: 'smooth'});
+  MAP.setView(p, 16);
+  if (MKS[id]) MKS[id].openPopup();
+  var cs = document.querySelectorAll('.card.hl');
+  for (var i = 0; i < cs.length; i++) cs[i].className = 'card';
+  var c = $('card-' + id);
+  if (c) c.className = 'card hl';
+}
+function chipsHtml() {
+  var h = '';
+  DAYS.forEach(function (d) {
+    h += '<button class="chip' + (d.d === DAY ? ' on' : '') + '" data-act="day" data-v="' + d.d + '"><b>Day ' + d.d + '</b>' + d.date + ' ' + d.wd + '</button>';
+  });
+  $('chips').innerHTML = h;
+}
+
+function cmCount(id) { return S.comments.filter(function (c) { return c.target === id; }).length; }
+function cmHtml(target) {
+  var list = S.comments.filter(function (c) { return c.target === target; });
+  var h = '<div class="cmts">';
+  if (!list.length) h += '<div class="cm" style="color:var(--muted)">還沒有留言</div>';
+  list.forEach(function (c) {
+    h += '<div class="cm"><b>' + esc(c.author) + '</b><small>' + esc(c.createdAt) + '</small>' +
+      (c.author === me() ? ' <button class="ed" data-act="delc" data-id="' + esc(c.id) + '" style="border:0;background:none;color:var(--muted);font-size:12px">刪除</button>' : '') +
+      '<div>' + esc(c.text) + '</div></div>';
+  });
+  h += '<div class="cin"><input id="ci-' + esc(target) + '" placeholder="寫下想法…" maxlength="500"><button class="btn pri" data-act="addc" data-id="' + esc(target) + '">送出</button></div></div>';
+  return h;
+}
+
+function planHtml() {
+  var h = '';
+  var dd = DAYS[DAY - 1];
+  var list = dayList();
+  var pend = list.filter(function (x) { return x.status === '待確認'; }).length;
+  h += '<div class="dayhead"><h2>Day ' + dd.d + '｜' + esc(dd.t) + '</h2><div>' + dd.date + '（' + dd.wd + '）・' + list.length + ' 個行程' + (pend ? '・' + pend + ' 個待確認' : '') + '</div></div>';
+  if (!list.length) h += '<div class="empty">這天還沒有行程，按下方按鈕新增。</div>';
+  list.forEach(function (x, i) {
+    var n = cmCount(x.id);
+    var p = ll(x);
+    h += '<div class="card" id="card-' + esc(x.id) + '"><div class="r1"><span class="num' + (p ? '' : ' off') + '">' + (i + 1) + '</span><span class="time">' + esc(x.time || '—') + '</span>' +
+      (x.tag ? '<span class="tag t-' + esc(x.tag) + '">' + esc(x.tag) + '</span>' : '') +
+      (x.status === '待確認' ? '<span class="pend">待確認</span>' : '') + '</div>' +
+      '<div class="ttl">' + esc(x.title) + '</div>' +
+      (x.station ? '<div class="stn">🚇 下車：' + esc(x.station) + '</div>' : '') +
+      (x.place ? '<div class="ln">📍 ' + esc(x.place) + (p ? (x.geo ? '<span style="color:var(--muted);font-size:12px">（約略位置）</span>' : '') : '<span style="color:var(--muted);font-size:12px">（尚未標在地圖上）</span>') + '</div>' : '') +
+      (x.transport ? '<div class="ln">' + modeIcon(x) + ' ' + esc(x.transport) + '</div>' : '') +
+      (x.note ? '<div class="ln">📝 ' + esc(x.note) + '</div>' : '') +
+      '<div class="meta">最後修改：' + esc(x.updatedBy) + '・' + esc(x.updatedAt) + '</div>' +
+      '<div class="acts">' +
+      '<button data-act="up" data-id="' + esc(x.id) + '"' + (i === 0 ? ' disabled style="opacity:.35"' : '') + '>↑</button>' +
+      '<button data-act="down" data-id="' + esc(x.id) + '"' + (i === list.length - 1 ? ' disabled style="opacity:.35"' : '') + '>↓</button>' +
+      '<button data-act="edit" data-id="' + esc(x.id) + '">✏️</button>' +
+      (p ? '<button data-act="loc" data-id="' + esc(x.id) + '">🗺️</button>' : '') +
+      (segUrl(list, i) ? '<a class="nav" target="_top" href="' + esc(segUrl(list, i)) + '">🧭 這段路線</a>' : '') +
+      (x.place || p ? '<a class="nav alt" target="_top" href="' + esc(navUrl(x)) + '">📍 前往</a>' : '') +
+      '<button class="grow" data-act="tc" data-id="' + esc(x.id) + '">💬 ' + (n || '留言') + '</button></div>' +
+      (OPEN[x.id] ? cmHtml(x.id) : '') + '</div>';
+  });
+  h += '<button class="btn pri wide" data-act="add">＋ 新增 Day ' + DAY + ' 行程</button>';
+  h += '<div class="help">🧭 這段路線＝從上一站到這裡，Naver Map 會告訴你搭哪條線、在哪站轉車；📍 前往＝從你現在的位置出發。↑↓ 調整順序，✏️ 可改內容或移到別天。旅伴的修改每 20 秒自動同步。下車站與出口請以 Naver Map 為準。</div>';
+  return h;
+}
+
+function groups(arr) {
+  var order = [], map = {};
+  arr.slice().sort(byOrder).forEach(function (x) {
+    var k = x.cat || '其他';
+    if (!map[k]) { map[k] = []; order.push(k); }
+    map[k].push(x);
+  });
+  return {order: order, map: map};
+}
+
+function checkHtml() {
+  var all = S.checks, done = all.filter(function (x) { return x.done; }).length;
+  var pct = all.length ? Math.round(done * 100 / all.length) : 0;
+  var h = '<div class="prog">完成 ' + done + ' / ' + all.length + '（' + pct + '%）</div><div class="bar"><i style="width:' + pct + '%"></i></div>';
+  var g = groups(all);
+  g.order.forEach(function (k) {
+    var l = g.map[k], d = l.filter(function (x) { return x.done; }).length;
+    h += '<div class="sec">' + esc(k) + '（' + d + '/' + l.length + '）</div><div class="list">';
+    l.forEach(function (x) {
+      h += '<label class="chk' + (x.done ? ' done' : '') + '"><input type="checkbox" data-act="tick" data-id="' + esc(x.id) + '"' + (x.done ? ' checked' : '') + '>' +
+        '<span class="tx">' + esc(x.text) + (x.done ? '<small>✓ ' + esc(x.doneBy) + '・' + esc(x.updatedAt) + '</small>' : '') + '</span>' +
+        '<button class="ed" data-act="editck" data-id="' + esc(x.id) + '">✏️</button></label>';
+    });
+    h += '</div>';
+  });
+  h += '<div style="height:12px"></div><button class="btn pri wide" data-act="addck">＋ 新增清單項目</button>';
+  return h;
+}
+
+function noteHtml() {
+  var g = groups(S.notes), h = '';
+  g.order.forEach(function (k) {
+    h += '<div class="sec">' + esc(k) + '</div>';
+    g.map[k].forEach(function (x) {
+      h += '<div class="card note k-' + esc(k) + '"><h3>' + esc(x.title) + '</h3><p>' + esc(x.body) + '</p>' +
+        '<div class="acts"><span class="meta" style="margin:0;align-self:center">' + esc(x.updatedBy) + '・' + esc(x.updatedAt) + '</span><button class="grow" data-act="editnt" data-id="' + esc(x.id) + '">✏️ 修改</button></div></div>';
+    });
+  });
+  h += '<button class="btn pri wide" data-act="addnt">＋ 新增提醒／注意事項</button>';
+  return h;
+}
+
+function titleOf(id) {
+  var x = S.items.filter(function (i) { return i.id === id; })[0];
+  return x ? 'Day ' + x.day + '・' + x.title : '（已刪除的行程）';
+}
+function talkHtml() {
+  var h = '<div class="sec">整體討論</div><div class="card">' + cmHtml('general') + '</div>';
+  var rec = S.comments.filter(function (c) { return c.target !== 'general'; }).slice(-30).reverse();
+  h += '<div class="sec">各行程的最新留言</div>';
+  if (!rec.length) h += '<div class="empty">還沒有行程留言。到「行程」分頁按卡片上的 💬 就能留言。</div>';
+  rec.forEach(function (c) {
+    h += '<div class="card" data-act="jump" data-id="' + esc(c.target) + '"><div class="meta" style="margin:0">' + esc(titleOf(c.target)) + '</div>' +
+      '<div class="cm"><b>' + esc(c.author) + '</b><small>' + esc(c.createdAt) + '</small><div>' + esc(c.text) + '</div></div></div>';
+  });
+  return h;
+}
+
+/* ---------- forms ---------- */
+function opts(list, v) { return list.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join(''); }
+function form(title, body, onSave, onDel) {
+  MODAL = {save: onSave, del: onDel, armed: false};
+  $('modal').innerHTML = '<div class="mask" data-act="mask"><div class="sheet"><h3>' + esc(title) + '</h3>' + body +
+    '<div class="row" style="margin-top:6px"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="save">儲存</button></div>' +
+    (onDel ? '<div style="margin-top:10px"><button class="btn del wide" data-act="del" id="delbtn">刪除</button></div>' : '') + '</div></div>';
+}
+function closeForm() { MODAL = null; $('modal').innerHTML = ''; }
+function fv(id) { var e = $(id); return e ? e.value.trim() : ''; }
+function fld(label, html) { return '<div class="fld"><label>' + label + '</label>' + html + '</div>'; }
+
+function itemForm(x) {
+  var isNew = !x;
+  x = x || {day: String(DAY), time: '', title: '', place: '', transport: '', note: '', tag: '景點', status: '已確認'};
+  var dayOpts = DAYS.map(function (d) { return '<option value="' + d.d + '"' + (String(d.d) === String(x.day) ? ' selected' : '') + '>Day ' + d.d + '（' + d.date + '）</option>'; }).join('');
+  var body = '<div class="row">' + fld('日期', '<select id="f-day">' + dayOpts + '</select>') + fld('時間', '<input id="f-time" value="' + esc(x.time) + '" placeholder="例如 14:30">') + '</div>' +
+    fld('行程名稱 *', '<input id="f-title" value="' + esc(x.title) + '">') +
+    fld('地點（Naver Map 搜尋用，韓文最準）', '<input id="f-place" value="' + esc(x.place) + '">') +
+    fld('下車站／出口', '<input id="f-station" value="' + esc(x.station || '') + '" placeholder="例如 安國站 2 號出口">') +
+    fld('交通方式', '<input id="f-transport" value="' + esc(x.transport) + '">') +
+    fld('備註', '<textarea id="f-note">' + esc(x.note) + '</textarea>') +
+    '<div class="row">' + fld('類型', '<select id="f-tag">' + opts(TAGS, x.tag) + '</select>') + fld('狀態', '<select id="f-status">' + opts(STAT, x.status) + '</select>') + '</div>';
+  form(isNew ? '新增行程' : '修改行程', body, function () {
+    var t = fv('f-title');
+    if (!t) { toast('請填行程名稱'); return; }
+    var d = {day: fv('f-day'), time: fv('f-time'), title: t, place: fv('f-place'), station: fv('f-station'), transport: fv('f-transport'), note: fv('f-note'), tag: fv('f-tag'), status: fv('f-status')};
+    if (isNew || String(d.day) !== String(x.day)) d.order = String(maxOrder(S.items.filter(function (i) { return String(i.day) === String(d.day); })) + 1);
+    if (!isNew) d.id = x.id;
+    DAY = num(d.day) || DAY;
+    send({kind: 'items', action: 'upsert', data: d}, isNew ? '已新增' : '已儲存', closeForm);
+  }, isNew ? null : function () { send({kind: 'items', action: 'delete', id: x.id}, '已刪除', closeForm); });
+}
+function maxOrder(arr) { return arr.reduce(function (m, i) { return Math.max(m, num(i.order)); }, 0); }
+function cats(arr, extra) { var g = groups(arr).order; extra.forEach(function (e) { if (g.indexOf(e) < 0) g.push(e); }); return g; }
+
+function checkForm(x) {
+  var isNew = !x;
+  x = x || {cat: '出發前 1 週', text: ''};
+  var cl = cats(S.checks, ['出發前 1 週', '出發前 3 天', '出發當天', '回程前一天']);
+  var body = fld('分類', '<select id="f-cat">' + opts(cl, x.cat) + '</select>') + fld('或新分類', '<input id="f-newcat" placeholder="不填就用上面的分類">') + fld('內容 *', '<textarea id="f-text">' + esc(x.text) + '</textarea>');
+  form(isNew ? '新增清單項目' : '修改清單項目', body, function () {
+    var t = fv('f-text');
+    if (!t) { toast('請填內容'); return; }
+    var c = fv('f-newcat') || fv('f-cat');
+    var d = {cat: c, text: t};
+    if (isNew) d.order = String(maxOrder(S.checks) + 1); else d.id = x.id;
+    send({kind: 'checks', action: 'upsert', data: d}, isNew ? '已新增' : '已儲存', closeForm);
+  }, isNew ? null : function () { send({kind: 'checks', action: 'delete', id: x.id}, '已刪除', closeForm); });
+}
+function noteForm(x) {
+  var isNew = !x;
+  x = x || {cat: '重點提醒', title: '', body: ''};
+  var cl = cats(S.notes, ['重點提醒', '注意事項', '待確認']);
+  var body = fld('分類', '<select id="f-cat">' + opts(cl, x.cat) + '</select>') + fld('或新分類', '<input id="f-newcat" placeholder="不填就用上面的分類">') +
+    fld('標題 *', '<input id="f-title" value="' + esc(x.title) + '">') + fld('內容', '<textarea id="f-body">' + esc(x.body) + '</textarea>');
+  form(isNew ? '新增提醒' : '修改提醒', body, function () {
+    var t = fv('f-title');
+    if (!t) { toast('請填標題'); return; }
+    var d = {cat: fv('f-newcat') || fv('f-cat'), title: t, body: fv('f-body')};
+    if (isNew) d.order = String(maxOrder(S.notes) + 1); else d.id = x.id;
+    send({kind: 'notes', action: 'upsert', data: d}, isNew ? '已新增' : '已儲存', closeForm);
+  }, isNew ? null : function () { send({kind: 'notes', action: 'delete', id: x.id}, '已刪除', closeForm); });
+}
+function askName(next) {
+  form('你的名字', fld('讓旅伴知道是誰修改或留言的', '<input id="f-name" maxlength="20" value="' + esc(me()) + '" placeholder="例如 Lucas">'), function () {
+    var n = fv('f-name');
+    if (!n) { toast('請輸入名字'); return; }
+    store('tripUser', n); closeForm(); render();
+    if (next) next();
+  });
+}
+
+/* ---------- events ---------- */
+function find(arr, id) { return arr.filter(function (x) { return x.id === id; })[0]; }
+function move(id, dir) {
+  var x = find(S.items, id);
+  var list = S.items.filter(function (i) { return String(i.day) === String(x.day); }).sort(byOrder);
+  var k = list.indexOf(x), y = list[k + dir];
+  if (!y) return;
+  send({kind: 'items', action: 'swap', a: x.id, b: y.id});
+}
+
+document.addEventListener('click', function (ev) {
+  var el = ev.target.closest('[data-act]');
+  if (!el) return;
+  var a = el.getAttribute('data-act'), id = el.getAttribute('data-id'), v = el.getAttribute('data-v');
+  if (a === 'mask') { if (ev.target === el) closeForm(); return; }
+  if (a === 'tick') return;
+  if (BUSY && a !== 'tab' && a !== 'day' && a !== 'close') { toast('儲存中，請稍候'); return; }
+  if (a === 'tab') { TAB = v; render(); window.scrollTo(0, 0); }
+  else if (a === 'day') { DAY = num(v); render(); window.scrollTo(0, 0); }
+  else if (a === 'name') askName();
+  else if (a === 'add') itemForm(null);
+  else if (a === 'edit') itemForm(find(S.items, id));
+  else if (a === 'loc') focusMap(id);
+  else if (a === 'up') move(id, -1);
+  else if (a === 'down') move(id, 1);
+  else if (a === 'tc') { OPEN[id] = !OPEN[id]; render(); }
+  else if (a === 'addc') {
+    var inp = $('ci-' + id), t = inp ? inp.value.trim() : '';
+    if (!t) { toast('請先寫留言'); return; }
+    send({kind: 'comments', action: 'upsert', data: {target: id, text: t}}, '已送出');
+  }
+  else if (a === 'delc') send({kind: 'comments', action: 'delete', id: id}, '已刪除留言');
+  else if (a === 'jump') { var x = find(S.items, id); if (x) { TAB = 'plan'; DAY = num(x.day); OPEN[id] = true; render(); } }
+  else if (a === 'addck') checkForm(null);
+  else if (a === 'editck') { ev.preventDefault(); checkForm(find(S.checks, id)); }
+  else if (a === 'addnt') noteForm(null);
+  else if (a === 'editnt') noteForm(find(S.notes, id));
+  else if (a === 'close') closeForm();
+  else if (a === 'save') { if (MODAL && MODAL.save) MODAL.save(); }
+  else if (a === 'del') {
+    if (!MODAL || !MODAL.del) return;
+    if (!MODAL.armed) { MODAL.armed = true; el.className = 'btn del wide arm'; el.textContent = '再按一次確認刪除'; }
+    else MODAL.del();
+  }
+});
+document.addEventListener('change', function (ev) {
+  var el = ev.target;
+  if (el.getAttribute('data-act') !== 'tick') return;
+  var id = el.getAttribute('data-id');
+  if (BUSY) { el.checked = !el.checked; toast('儲存中，請稍候'); return; }
+  send({kind: 'checks', action: 'upsert', data: {id: id, done: el.checked ? '1' : '', doneBy: el.checked ? me() : ''}});
+});
+document.addEventListener('keydown', function (ev) {
+  if (ev.key === 'Enter' && ev.target.id && ev.target.id.indexOf('ci-') === 0) {
+    var b = ev.target.parentNode.querySelector('[data-act="addc"]');
+    if (b) b.click();
+  }
+});
+
+setInterval(function () {
+  if (document.hidden || BUSY || MODAL) return;
+  var ae = document.activeElement;
+  if (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return;
+  var typed = document.querySelectorAll('.cin input');
+  for (var i = 0; i < typed.length; i++) if (typed[i].value) return;
+  load(true);
+}, 20000);
+
+render();
+load(false);
+if (!me()) setTimeout(function () { if (!MODAL) askName(); }, 600);
+</script>
+</body>
+</html>
