@@ -201,10 +201,10 @@ function got(st) {
 var GEO_TRIED = {}, GEO_BUSY = false;
 function geoQueue() {
   if (GEO_BUSY) return;
-  var x = S.items.filter(function (i) { return i.addr && !ll(i) && !GEO_TRIED[i.id]; })[0];
+  var x = S.items.filter(function (i) { return (i.addr || (i.place && i.tag !== '交通')) && !ll(i) && !GEO_TRIED[i.id]; })[0];
   if (!x) return;
   GEO_BUSY = true; GEO_TRIED[x.id] = 1;
-  var qs = [x.addr, x.addr.replace(/\s*\d+(-\d+)?\s*$/, '')];
+  var qs = x.addr ? [x.addr, x.addr.replace(/\s*\d+(-\d+)?\s*$/, '')] : [x.place];
   (function tryQ(k) {
     if (k >= qs.length) { GEO_BUSY = false; setTimeout(geoQueue, 1100); return; }
     fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=kr&q=' + encodeURIComponent(qs[k]))
@@ -212,7 +212,7 @@ function geoQueue() {
       .then(function (j) {
         if (j && j[0]) {
           GEO_BUSY = false;
-          google.script.run.withSuccessHandler(function (st) { got(st); }).apply({kind: 'items', action: 'upsert', user: '系統定位', data: {id: x.id, lat: String(Number(j[0].lat).toFixed(5)), lng: String(Number(j[0].lon).toFixed(5)), geo: k === 0 ? '地址' : '路段'}});
+          google.script.run.withSuccessHandler(function (st) { got(st); }).apply({kind: 'items', action: 'upsert', user: '系統定位', data: {id: x.id, lat: String(Number(j[0].lat).toFixed(5)), lng: String(Number(j[0].lon).toFixed(5)), geo: !x.addr ? '名稱' : k === 0 ? '地址' : '路段'}});
         } else setTimeout(function () { tryQ(k + 1); }, 1100);
       })
       .catch(function () { GEO_BUSY = false; });
@@ -461,6 +461,7 @@ function itemForm(x) {
   var body = '<div class="row">' + fld('日期', '<select id="f-day">' + dayOpts + '</select>') + fld('時間', '<input id="f-time" value="' + esc(x.time) + '" placeholder="例如 14:30">') + '</div>' +
     fld('行程名稱 *', '<input id="f-title" value="' + esc(x.title) + '">') +
     fld('地點（Naver Map 搜尋用，韓文最準）', '<input id="f-place" value="' + esc(x.place) + '">') +
+    fld('韓文地址（有填會自動標在地圖上，最準）', '<input id="f-addr" value="' + esc(x.addr || '') + '" placeholder="例如 서울 마포구 양화로 118">') +
     fld('下車站／出口', '<input id="f-station" value="' + esc(x.station || '') + '" placeholder="例如 安國站 2 號出口">') +
     fld('交通方式', '<input id="f-transport" value="' + esc(x.transport) + '">') +
     fld('備註', '<textarea id="f-note">' + esc(x.note) + '</textarea>') +
@@ -468,9 +469,10 @@ function itemForm(x) {
   form(isNew ? '新增行程' : '修改行程', body, function () {
     var t = fv('f-title');
     if (!t) { toast('請填行程名稱'); return; }
-    var d = {day: fv('f-day'), time: fv('f-time'), title: t, place: fv('f-place'), station: fv('f-station'), transport: fv('f-transport'), note: fv('f-note'), tag: fv('f-tag'), status: fv('f-status')};
+    var d = {day: fv('f-day'), time: fv('f-time'), title: t, place: fv('f-place'), station: fv('f-station'), addr: fv('f-addr'), transport: fv('f-transport'), note: fv('f-note'), tag: fv('f-tag'), status: fv('f-status')};
     if (isNew || String(d.day) !== String(x.day)) d.order = String(maxOrder(S.items.filter(function (i) { return String(i.day) === String(d.day); })) + 1);
     if (!isNew) d.id = x.id;
+    if (!isNew && (d.addr !== (x.addr || '') || d.place !== (x.place || ''))) { d.lat = ''; d.lng = ''; d.geo = ''; delete GEO_TRIED[x.id]; }
     DAY = num(d.day) || DAY;
     send({kind: 'items', action: 'upsert', data: d}, isNew ? '已新增' : '已儲存', closeForm);
   }, isNew ? null : function () { send({kind: 'items', action: 'delete', id: x.id}, '已刪除', closeForm); });
