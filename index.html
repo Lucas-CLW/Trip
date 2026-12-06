@@ -145,7 +145,7 @@ textarea{min-height:84px;resize:vertical}
   <div class="sub"><span id="sync">載入中…</span><button data-act="name" id="me">設定名字</button></div>
   <div class="days" id="chips"></div>
 </header>
-<div id="planTop"><div id="mapwrap"><div id="map"></div></div><div class="maphint">紅色號碼＝當天順序。<b style="color:#2e8b57">綠點線＝步行</b>、<b style="color:#2c5d8a">藍線＝地鐵</b>、<b style="color:#d9822b">橘線＝計程車</b>（直線示意，實際路線請按「🧭 這段路線」用 Naver Map 查）。</div></div>
+<div id="planTop"><div id="mapwrap"><div id="map"></div></div><div class="maphint">紅色號碼＝當天順序。<b style="color:#2e8b57">綠點線＝步行</b>、<b style="color:#2c5d8a">藍線＝地鐵</b>、<b style="color:#d9822b">橘線＝計程車</b>（直線示意，實際路線請按「🧭 5→6 路線」這類按鈕用 Naver Map 查）。</div></div>
 <main id="main"><div class="empty">載入中…</div></main>
 <nav class="tabs" id="tabs">
   <button data-act="tab" data-v="plan" class="on"><b>🗓️</b>行程</button>
@@ -267,6 +267,12 @@ function prevPt(list, i) {
   for (var k = i - 1; k >= 0; k--) if (ll(list[k])) return list[k];
   return /飯店/.test(String(list[i].transport || '')) && !/飯店大廳/.test(String(list[i].transport || '')) ? HOTEL : null;
 }
+function segLabel(list, i) {
+  var a = prevPt(list, i);
+  if (!a) return '這段路線';
+  if (a === HOTEL) return '飯店→' + (i + 1) + ' 路線';
+  return (list.indexOf(a) + 1) + '→' + (i + 1) + ' 路線';
+}
 function segUrl(list, i) {
   var x = list[i], a = prevPt(list, i), b = ll(x);
   if (!a || !b) return '';
@@ -368,13 +374,13 @@ function planHtml() {
       '<button data-act="down" data-id="' + esc(x.id) + '"' + (i === list.length - 1 ? ' disabled style="opacity:.35"' : '') + '>↓</button>' +
       '<button data-act="edit" data-id="' + esc(x.id) + '">✏️</button>' +
       (p ? '<button data-act="loc" data-id="' + esc(x.id) + '">🗺️</button>' : '') +
-      (segUrl(list, i) ? '<a class="nav" target="_top" href="' + esc(segUrl(list, i)) + '">🧭 這段路線</a>' : '') +
+      (segUrl(list, i) ? '<a class="nav" target="_top" href="' + esc(segUrl(list, i)) + '">🧭 ' + segLabel(list, i) + '</a>' : '') +
       (x.place || p ? '<a class="nav alt" target="_top" href="' + esc(navUrl(x)) + '">📍 前往</a>' : '') +
       '<button class="grow" data-act="tc" data-id="' + esc(x.id) + '">💬 ' + (n || '留言') + '</button></div>' +
       (OPEN[x.id] ? cmHtml(x.id) : '') + '</div>';
   });
   h += '<button class="btn pri wide" data-act="add">＋ 新增 Day ' + DAY + ' 行程</button>';
-  h += '<div class="help">🧭 這段路線＝從上一站到這裡，Naver Map 會告訴你搭哪條線、在哪站轉車；📍 前往＝從你現在的位置出發。↑↓ 調整順序，✏️ 可改內容或移到別天。旅伴的修改每 20 秒自動同步。下車站與出口請以 Naver Map 為準。</div>';
+  h += '<div class="help">🧭 5→6 路線＝從第 5 站到第 6 站，Naver Map 會告訴你搭哪條線、在哪站轉車；📍 前往＝從你現在的位置出發。↑↓ 調整順序，✏️ 可改內容或移到別天。旅伴的修改每 20 秒自動同步。下車站與出口請以 Naver Map 為準。</div>';
   return h;
 }
 
