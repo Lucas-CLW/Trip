@@ -264,7 +264,7 @@ function lineOf(x) {
   return out.join('→');
 }
 function prevPt(list, i) {
-  for (var k = i - 1; k >= 0; k--) if (ll(list[k])) return list[k];
+  for (var k = i - 1; k >= 0; k--) if (ll(list[k]) && (list[k].tag !== '備案' || list[i].tag === '備案' && k === i - 1)) return list[k];
   return /飯店/.test(String(list[i].transport || '')) && !/飯店大廳/.test(String(list[i].transport || '')) ? HOTEL : null;
 }
 function hm(t) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim()); return m ? num(m[1]) * 60 + num(m[2]) : null; }
@@ -320,7 +320,7 @@ function updateMap(list) {
     path.push(p);
     var a = prevPt(list, i), pa = a && ll(a);
     if (pa && (pa[0] !== p[0] || pa[1] !== p[1])) {
-      var md = modeOf(x), col = md === 'walk' ? '#2e8b57' : md === 'taxi' ? '#d9822b' : '#2c5d8a';
+      var md = modeOf(x), col = x.tag === '備案' ? '#9a948a' : md === 'walk' ? '#2e8b57' : md === 'taxi' ? '#d9822b' : '#2c5d8a';
       L.polyline([pa, p], md === 'walk' ? {color: col, weight: 4, opacity: .85, dashArray: '2 8', lineCap: 'round'} : {color: col, weight: 4, opacity: .75, dashArray: md === 'taxi' ? '10 6' : null}).addTo(LAYER);
       var f = md === 'walk' ? .5 : .8, mid = [pa[0] + (p[0] - pa[0]) * f, pa[1] + (p[1] - pa[1]) * f], ln = lineOf(x);
       var lab = md === 'walk' ? '🚶' : md === 'taxi' ? '🚕' : '🚇' + (ln ? ' ' + ln : '');
