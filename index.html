@@ -48,6 +48,10 @@ header .sub{display:flex;justify-content:space-between;align-items:center;font-s
 header button{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:14px;padding:3px 10px;font-size:12px}
 main{padding:0 12px 96px;max-width:720px;margin:0 auto}
 #planTop{max-width:720px;margin:0 auto;padding:12px 12px 0}
+#wx .wc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;font-size:14px}
+#wx .wt{display:flex;align-items:center;gap:10px}#wx .wi{font-size:28px;line-height:1}#wx .wd{font-size:20px;font-weight:700}#wx .ws{color:var(--muted);font-size:13px}
+#wx .hr{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;text-align:center;font-size:12px}#wx .hr div{background:var(--gray2);border-radius:8px;padding:4px 0}
+#wx .tip{margin-top:8px;font-size:13px;color:var(--blue)}#wx .warn{margin-top:6px;font-size:13px;color:var(--red);font-weight:700}
 #mapwrap{height:240px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#e8e4dc;margin-bottom:6px;position:relative;z-index:1}
 #map{height:100%}
 .maphint{font-size:12px;color:var(--muted);margin:0 4px 10px}
@@ -145,7 +149,7 @@ textarea{min-height:84px;resize:vertical}
   <div class="sub"><span id="sync">載入中…</span><button data-act="name" id="me">設定名字</button></div>
   <div class="days" id="chips"></div>
 </header>
-<div id="planTop"><div id="mapwrap"><div id="map"></div></div><div class="maphint">紅色號碼＝當天順序。<b style="color:#2e8b57">綠點線＝步行</b>、<b style="color:#2c5d8a">藍線＝地鐵</b>、<b style="color:#d9822b">橘線＝計程車</b>（直線示意，實際路線請按「🧭 5→6 路線」這類按鈕用 Naver Map 查）。</div></div>
+<div id="planTop"><div id="wx"></div><div id="mapwrap"><div id="map"></div></div><div class="maphint">紅色號碼＝當天順序。<b style="color:#2e8b57">綠點線＝步行</b>、<b style="color:#2c5d8a">藍線＝地鐵</b>、<b style="color:#d9822b">橘線＝計程車</b>（直線示意，實際路線請按「🧭 5→6 路線」這類按鈕用 Naver Map 查）。</div></div>
 <main id="main"><div class="empty">載入中…</div></main>
 <nav class="tabs" id="tabs">
   <button data-act="tab" data-v="plan" class="on"><b>🗓️</b>行程</button>
@@ -237,7 +241,7 @@ function render() {
   if (!LOADED) return;
   var h = TAB === 'plan' ? planHtml() : TAB === 'check' ? checkHtml() : TAB === 'note' ? noteHtml() : talkHtml();
   $('main').innerHTML = h;
-  if (TAB === 'plan') { chipsHtml(); updateMap(dayList()); }
+  if (TAB === 'plan') { chipsHtml(); updateMap(dayList()); wxRender(); }
 }
 
 /* ---------- map ---------- */
@@ -283,6 +287,69 @@ function stayInfo(list, i) {
     else out += '<span style="color:var(--muted);font-size:13px">　→ 離下一站還有 ' + fmtDur(nt - end) + '（含交通）</span>';
   }
   return out;
+}
+
+var WX = null, WX_AT = 0, WX_PEND = false;
+var YEAR = 2026;
+function wxIso(dd) { var m = dd.date.split('/'); return YEAR + '-' + ('0' + m[0]).slice(-2) + '-' + ('0' + m[1]).slice(-2); }
+function wxIcon(c) { c = num(c); return c === 0 ? '☀️' : c <= 2 ? '🌤️' : c === 3 ? '☁️' : c <= 48 ? '🌫️' : c <= 67 ? '🌧️' : c <= 77 ? '❄️' : c <= 82 ? '🌦️' : c <= 86 ? '🌨️' : '⛈️'; }
+function wxText(c) { c = num(c); return c === 0 ? '晴' : c === 1 ? '大致晴朗' : c === 2 ? '晴時多雲' : c === 3 ? '陰' : c <= 48 ? '有霧' : c <= 57 ? '毛毛雨' : c <= 67 ? '下雨' : c <= 77 ? '下雪' : c <= 82 ? '陣雨' : c <= 86 ? '陣雪' : '雷雨'; }
+function wxSnow(c) { c = num(c); return (c >= 71 && c <= 77) || c === 85 || c === 86; }
+function wxTip(lo, rain, code) {
+  var t = lo <= -5 ? '羽絨外套＋圍巾、手套、毛帽，帶暖暖包' : lo <= 0 ? '羽絨或厚大衣＋圍巾、手套' : lo <= 5 ? '大衣＋毛衣' : '薄外套';
+  if (wxSnow(code)) t += '；可能下雪，穿防滑的鞋';
+  else if (rain >= 50) t += '；記得帶傘';
+  return '👕 ' + t;
+}
+function wxLoad() {
+  if (WX_PEND || (WX && !WX.err && Date.now() - WX_AT < 30 * 60000)) return;
+  WX_AT = Date.now();
+  var u = 'https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.978&timezone=Asia%2FSeoul&forecast_days=16&wind_speed_unit=ms' +
+    '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m' +
+    '&hourly=temperature_2m,weather_code,precipitation_probability' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max';
+  WX_PEND = true;
+  fetch(u).then(function (r) { return r.json(); }).then(function (j) { WX_PEND = false; if (j && j.daily) { WX = j; if (TAB === 'plan' && !MODAL) render(); } else if (!WX) { WX = {err: 1}; wxRender(); } })
+    .catch(function () { WX_PEND = false; if (!WX) { WX = {err: 1}; wxRender(); } });
+}
+function wxHour(iso, hh) {
+  if (!WX || !WX.hourly) return null;
+  var k = WX.hourly.time.indexOf(iso + 'T' + ('0' + hh).slice(-2) + ':00');
+  return k < 0 ? null : {t: WX.hourly.temperature_2m[k], p: WX.hourly.precipitation_probability[k], c: WX.hourly.weather_code[k]};
+}
+function wxItem(x) {
+  if (x.tag !== '景點' || !WX || !WX.hourly) return '';
+  var t = hm(x.time); if (t === null) return '';
+  var h = wxHour(wxIso(DAYS[DAY - 1]), Math.min(23, Math.round(t / 60)));
+  return h ? '<div class="ln" style="color:var(--muted)">🌡 當時約 ' + Math.round(h.t) + '°C・' + wxText(h.c) + (h.p ? '・降雨 ' + h.p + '%' : '') + '</div>' : '';
+}
+function wxRender() {
+  var el = $('wx'); if (!el) return;
+  var dd = DAYS[DAY - 1], iso = wxIso(dd);
+  if (!WX) { el.innerHTML = '<div class="wc ws">天氣載入中…</div>'; wxLoad(); return; }
+  if (WX.err) { el.innerHTML = '<div class="wc ws">天氣暫時無法取得，稍後重新整理。</div>'; return; }
+  var d = WX.daily, k = d.time.indexOf(iso);
+  if (k < 0) {
+    var from = new Date(iso + 'T00:00:00'); from.setDate(from.getDate() - 15);
+    el.innerHTML = '<div class="wc ws">🗓️ ' + dd.date + ' 的天氣預報大約 ' + (from.getMonth() + 1) + '/' + from.getDate() + ' 起才會出現（預報最多 16 天）。</div>';
+    wxLoad(); return;
+  }
+  var lo = Math.round(d.temperature_2m_min[k]), hi = Math.round(d.temperature_2m_max[k]), rain = num(d.precipitation_probability_max[k]), code = d.weather_code[k];
+  var today = WX.current && String(WX.current.time).slice(0, 10) === iso;
+  var h = '<div class="wc">';
+  if (today) {
+    var c = WX.current;
+    h += '<div class="ws">📍 現在・首爾　更新 ' + String(c.time).slice(11, 16) + '</div><div class="wt"><span class="wi">' + wxIcon(c.weather_code) + '</span><div><div class="wd">' + Math.round(c.temperature_2m) + '°C <span class="ws">體感 ' + Math.round(c.apparent_temperature) + '°C</span></div><div class="ws">' + wxText(c.weather_code) + '・今天 ' + lo + '° / ' + hi + '°C</div></div></div>';
+    var now = num(String(c.time).slice(11, 13)), cells = '';
+    for (var s = 1; s <= 4; s++) { var hh = now + s * 3; if (hh > 23) break; var w = wxHour(iso, hh); if (w) cells += '<div>' + hh + ':00<br>' + wxIcon(w.c) + '<br>' + Math.round(w.t) + '°</div>'; }
+    if (cells) h += '<div class="hr">' + cells + '</div>';
+  } else {
+    h += '<div class="ws">🗓️ ' + dd.date + '（' + dd.wd + '）首爾天氣預報</div><div class="wt"><span class="wi">' + wxIcon(code) + '</span><div><div class="wd">' + lo + '° / ' + hi + '°C</div><div class="ws">' + wxText(code) + '・降雨 ' + rain + '%・風 ' + Math.round(d.wind_speed_10m_max[k]) + ' m/s</div></div></div>';
+  }
+  h += '<div class="tip">' + wxTip(lo, rain, code) + '</div>';
+  if (wxSnow(code)) h += '<div class="warn">⚠️ 可能下雪，路滑小心；戶外行程可縮短</div>';
+  else if (lo <= -10) h += '<div class="warn">⚠️ 寒流，戶外停留時間縮短</div>';
+  el.innerHTML = h + '<div class="ws" style="font-size:11px;margin-top:6px">資料：Open-Meteo，每 30 分鐘更新</div></div>';
 }
 function segLabel(list, i) {
   var a = prevPt(list, i);
@@ -383,6 +450,7 @@ function planHtml() {
       (x.status === '待確認' ? '<span class="pend">待確認</span>' : '') + '</div>' +
       '<div class="ttl">' + esc(x.title) + '</div>' +
       (x.hours ? '<div class="ln">🕒 營業：' + esc(x.hours) + '</div>' : '') +
+      wxItem(x) +
       (st ? '<div class="ln">⏱ ' + st + '</div>' : '') +
       (x.station ? '<div class="stn">🚇 下車：' + esc(x.station) + '</div>' : '') +
       (x.place ? '<div class="ln">📍 ' + esc(x.place) + (p ? (x.geo ? '<span style="color:var(--muted);font-size:12px">（約略位置）</span>' : '') : '<span style="color:var(--muted);font-size:12px">（尚未標在地圖上）</span>') + '</div>' : '') +
@@ -605,6 +673,7 @@ setInterval(function () {
   var typed = document.querySelectorAll('.cin input');
   for (var i = 0; i < typed.length; i++) if (typed[i].value) return;
   load(true);
+  if (!WX_PEND && WX && (WX.err || Date.now() - WX_AT > 30 * 60000)) { if (WX.err) WX = null; WX_AT = 0; wxLoad(); }
 }, 20000);
 
 render();
